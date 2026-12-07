@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; font-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+  <title>Paraf PDF</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Paraf PDF</h1>
+      <p>Periksa dan bubuhkan paraf di samping nama penandatangan surat.</p>
+      <p class="privacy">PDF dan sumber paraf diproses di browser Anda.</p>
+    </header>
+    <form>
+      <label>Surat PDF <input id="letters" type="file" multiple required accept=".pdf,application/pdf"></label>
+      <label>Sumber paraf <span>(opsional untuk pemeriksaan)</span>
+        <input id="source" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+        <small>PDF paraf, surat yang sudah diparaf, atau gambar PNG/JPG.</small>
+      </label>
+      <label>Jabatan penandatangan <span>(regex)</span>
+        <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required>
+      </label>
+      <div class="actions">
+        <button value="check">Periksa surat</button>
+        <button value="apply">Bubuhkan paraf</button>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="results" aria-label="Hasil pemeriksaan"></section>
+  </main>
+</body>
+</html>

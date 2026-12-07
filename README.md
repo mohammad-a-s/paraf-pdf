@@ -69,3 +69,27 @@ Python 3.9+ and [PyMuPDF](https://pymupdf.readthedocs.io/):
 ```bash
 python3 -m pip install --user pymupdf
 ```
+
+## Browser version
+
+`web/` contains a static browser app. Build it with Node.js 22.16+ (or a
+supported newer release):
+
+```bash
+npm --prefix web ci
+npm --prefix web run build
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
+```
+
+Open http://127.0.0.1:8000, or serve the contents of `web/dist` from a static
+host such as GitHub Pages. The build bundles the PDF libraries, fonts, and
+worker. The app reads selected files locally and writes new PDFs through
+browser downloads. It does not upload the files or modify the originals.
+
+Use **Periksa surat** for a report or select a paraf source and use
+**Bubuhkan paraf** to generate previews and downloads. A standalone,
+text-free, single-page paraf PDF keeps the mark in its original vector form.
+A paraf taken from another letter is rendered as a cropped PNG. The browser
+uses text positions and a rendered sample near the name, so it can classify
+marks differently from the Python implementation. It flags multiple matching
+blocks, rotated signer pages, and ambiguous graphics for manual review.
