@@ -4,6 +4,18 @@ Adds a paraf (initials) to PDF letters, to the left of the Direktur or Wakil Dir
 
 The paraf itself is **not** in this repository. Keep `Paraf Yodi (vektor).pdf` (or a PNG/JPG of the paraf) locally. `.gitignore` blocks `*.pdf`, `*.png` and `*.jpg` so letters and the paraf cannot be committed by accident.
 
+## Use in your browser
+
+[Open Paraf PDF](https://mohammad-a-s.github.io/paraf-pdf/)
+
+1. Select one or more PDF letters under **Surat PDF**.
+2. Use **Periksa surat** to find letters that already have a paraf or need one.
+3. Select a paraf source and choose **Bubuhkan paraf**. Review the placement preview, then choose **Unduh PDF**.
+
+Choose a standalone paraf PDF, a previously marked letter, or a PNG/JPG. The browser processes the selected files on your device and downloads new copies. Your originals stay intact.
+
+The browser source and build instructions are on the [`static-web` branch](https://github.com/mohammad-a-s/paraf-pdf/tree/static-web#build-and-deploy-the-browser-version).
+
 ## Contents
 
 | Path | What it is |
@@ -55,7 +67,7 @@ Paraf sources:
 
 - **`?` / "signer block not found"**: the layout differs from the NIP-below-name pattern, or the label is not Direktur/Wakil Direktur. Open the letter and check by hand, or pass `--role`.
 - **Paraf lands in the wrong place**: check `_preview paraf.png`. Positions are taken from the source paraf's offset relative to the name line, so a source taken from a letter with a different layout may need a new source file.
-- **The Mac tool uses the first signer block it finds**; the Claude skill skips files with more than one. Look at the preview either way.
+- **Multiple matching signer blocks** call for manual review. The Mac tool and Claude skill apply a paraf only when exactly one block matches.
 
 ## Notes
 
