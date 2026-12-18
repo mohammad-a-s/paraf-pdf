@@ -125,7 +125,7 @@ async function nearbyMark({ page, name }) {
 // starting at the name's left edge so it never overlaps the paraf area left of the name.
 function signatureBox({ page, name, labelLine }) {
   const [, , right] = page.view;
-  const box = [name.x, name.top + 8, Math.min(right - 10, name.x + Math.max(name.width, 170)), labelLine.y - 3];
+  const box = [name.x, name.top + 3, Math.min(right - 10, name.x + Math.max(name.width, 170)), labelLine.y - 3];
   return box[2] - box[0] >= 30 && box[3] - box[1] >= 15 ? box : null;
 }
 

@@ -19,6 +19,8 @@ Sources:
 - **Paraf:** a standalone paraf PDF (under 120 × 120 pt, no text), a previously marked letter, or a PNG/JPG.
 - **Tanda tangan:** an SVG of filled outlines (kept as vector, stays sharp), a one-page PDF with one signature and no text (cropped to the ink), or a PNG/JPG with a transparent background. SVGs with strokes, arcs or other shapes are drawn as a picture instead.
 
+Signer block (browser version): a stack of role lines, a gap of more than 20 pt, then the name line in the same column. The **Jabatan penandatangan** regex must match one of the role lines, so `Dekan` finds "Dekan / Fakultas Kedokteran …" and `Yang Membuat Pernyataan` finds a statement signed by the writer. A `NIP` line under the name is no longer required. When a letter has blocks with a NIP, only those count, so an address block such as "Kepada Yth. / Direktur RSUD …" is ignored.
+
 Placement:
 - The paraf goes left of the name line, as before.
 - The signature goes in the gap between the role line (e.g. `Direktur,`) and the name, starting at the name's left edge, centred on the name, at most 60 pt high. It never enters the paraf area, so the paraf check is not affected.

@@ -19,17 +19,28 @@ export function findSigner(items, role) {
       merged.push(line);
     }
   }
+  // A signer block is a stack of label lines (e.g. "Dekan" / "Fakultas ..." or
+  // "Yang Membuat Pernyataan"), a gap of more than 20 pt for the signature, then the
+  // name line in the same column. The role must match one of the label lines.
+  const sameColumn = (a, b) => Math.abs(a.x - b.x) < 40;
   const hits = [];
-  for (const nip of merged.filter(line => /^NIP\b/i.test(line.text))) {
-    const column = merged.filter(line => line.y > nip.y + 1 && Math.abs(line.x - nip.x) < 6);
-    let name = nip;
-    for (const line of column.reverse()) {
-      if (line.y - name.top >= 8) break;
-      name = line;
+  merged.forEach((bottom, index) => {
+    const name = merged.slice(index + 1).find(line => line.y < bottom.y - 1 && sameColumn(line, bottom));
+    if (!name || bottom.y - name.top <= 20) return;
+    const block = [bottom];
+    for (let j = index - 1; j >= 0; j--) {
+      const line = merged[j];
+      if (!sameColumn(line, bottom) || line.y <= block.at(-1).y + 1) continue;
+      if (line.y - block.at(-1).top >= 8) break;
+      block.push(line);
     }
-    if (name === nip) continue;
-    const label = merged.filter(line => line.y - name.top > 20 && Math.abs(line.x - nip.x) < 40).at(-1);
-    if (label && role.test(label.text)) hits.push({ name, label: label.text, labelLine: label });
-  }
-  return hits;
+    const label = block.find(line => role.test(line.text));
+    if (!label) return;
+    const nip = merged.some(line => /^NIP\b/i.test(line.text) && line.y < name.y - 1 &&
+      Math.abs(line.x - name.x) < 6 && name.y - line.top < 8);
+    hits.push({ name, label: label.text, labelLine: bottom, nip });
+  });
+  // Letters with NIP lines: keep only blocks with a NIP under the name, as before.
+  // This ignores address blocks such as "Kepada Yth. / Direktur RSUD ..." above the body.
+  return hits.some(hit => hit.nip) ? hits.filter(hit => hit.nip) : hits;
 }

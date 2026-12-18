@@ -32,7 +32,14 @@
         <small>SVG (tetap tajam), PDF satu halaman berisi tanda tangan saja, atau PNG/JPG berlatar transparan.</small>
       </label>
       <label>Jabatan penandatangan <span>(regex)</span>
-        <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required>
+        <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required list="roles">
+        <small>Contoh: <code>Dekan</code>, <code>Yang Membuat Pernyataan</code>, <code>Yang Menyatakan</code>. Cocok dengan salah satu baris jabatan di atas ruang tanda tangan.</small>
+        <datalist id="roles">
+          <option value="^(Wakil\s+)?Direktur\b">
+          <option value="^(Wakil\s+)?Dekan\b">
+          <option value="Yang Membuat Pernyataan|Yang Menyatakan">
+          <option value="^Ketua\b">
+        </datalist>
       </label>
       <div class="actions">
         <button value="check">Periksa surat</button>
