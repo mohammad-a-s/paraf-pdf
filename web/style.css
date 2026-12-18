@@ -21,3 +21,9 @@ article { margin-block: .8rem; overflow-wrap: anywhere; }
 article h2 { font-size: 1.05rem; margin: 0; }
 article canvas { width: 100%; height: auto; border: 1px solid #c8dad5; margin-block: .7rem; }
 article a { display: inline-block; }
+fieldset { border: 1px solid #c8dad5; border-radius: .7rem; padding: .7rem 1rem; display: grid; gap: .45rem; margin: 0; }
+legend { font-weight: 650; padding: 0 .3rem; }
+label.choice { display: flex; align-items: baseline; gap: .5rem; font-weight: 500; }
+label.choice input { width: auto; }
+label.choice small { color: #435c57; }
+[hidden] { display: none !important; }

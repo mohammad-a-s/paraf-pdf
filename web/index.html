@@ -12,21 +12,37 @@
   <main>
     <header>
       <h1>Paraf PDF</h1>
-      <p>Periksa dan bubuhkan paraf di samping nama penandatangan surat.</p>
-      <p class="privacy">PDF dan sumber paraf diproses di browser Anda.</p>
+      <p>Periksa dan bubuhkan paraf dan tanda tangan di blok penandatangan surat.</p>
+      <p class="privacy">PDF, paraf, dan tanda tangan diproses di browser Anda. Tidak ada file yang dikirim.</p>
     </header>
     <form>
+      <fieldset>
+        <legend>Yang dibubuhkan</legend>
+        <label class="choice"><input type="radio" name="mode" value="paraf" checked> Paraf <small>di kiri nama</small></label>
+        <label class="choice"><input type="radio" name="mode" value="ttd"> Tanda tangan <small>di ruang antara jabatan dan nama</small></label>
+      </fieldset>
       <label>Surat PDF <input id="letters" type="file" multiple required accept=".pdf,application/pdf"></label>
-      <label>Sumber paraf <span>(opsional untuk pemeriksaan)</span>
+      <label id="source-field">Sumber paraf <span>(opsional untuk pemeriksaan)</span>
         <input id="source" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
         <small>PDF paraf, surat yang sudah diparaf, atau gambar PNG/JPG.</small>
       </label>
-      <label>Jabatan penandatangan <span>(regex)</span>
-        <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required>
+      <label id="signature-field" hidden>Sumber tanda tangan <span>(opsional untuk pemeriksaan)</span>
+        <input id="signature" type="file" accept=".svg,.pdf,.png,.jpg,.jpeg,image/svg+xml,application/pdf,image/png,image/jpeg">
+        <small>SVG (tetap tajam), PDF satu halaman berisi tanda tangan saja, atau PNG/JPG berlatar transparan.</small>
+      </label>
+      <label>Jabatan atau nama penandatangan <span>(regex)</span>
+        <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required list="roles">
+        <small>Jabatan atau nama penandatangan. Contoh: <code>Dekan</code>, <code>Yang Membuat Pernyataan</code>, atau sebagian nama seperti <code>Ayodhia</code>. Cocok dengan baris jabatan di atas ruang tanda tangan, atau dengan baris nama di bawahnya.</small>
+        <datalist id="roles">
+          <option value="^(Wakil\s+)?Direktur\b">
+          <option value="^(Wakil\s+)?Dekan\b">
+          <option value="Yang Membuat Pernyataan|Yang Menyatakan">
+          <option value="^Ketua\b">
+        </datalist>
       </label>
       <div class="actions">
         <button value="check">Periksa surat</button>
-        <button value="apply">Bubuhkan paraf</button>
+        <button value="apply">Bubuhkan</button>
       </div>
     </form>
     <p id="status" role="status"></p>

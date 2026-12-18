@@ -1,6 +1,10 @@
 import * as pdfjs from './vendor/pdf.mjs';
-import { PDFDocument } from './vendor/pdf-lib.mjs';
+import {
+  PDFDocument, PDFOperator, PDFOperatorNames, appendBezierCurve, closePath, fill,
+  lineTo, moveTo, popGraphicsState, pushGraphicsState, setFillingRgbColor,
+} from './vendor/pdf-lib.mjs';
 import { findSigner } from './signer.mjs';
+import { readSvg } from './svg.mjs';
 
 const asset = path => new URL('./vendor/' + path, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.mjs');
@@ -9,12 +13,30 @@ const status = document.querySelector('#status');
 const results = document.querySelector('#results');
 const letters = document.querySelector('#letters');
 const sourceInput = document.querySelector('#source');
+const signatureInput = document.querySelector('#signature');
+const sourceField = document.querySelector('#source-field');
+const signatureField = document.querySelector('#signature-field');
 const roleInput = document.querySelector('#role');
 const downloadUrls = [];
 const textOps = new Set([
   pdfjs.OPS.showText, pdfjs.OPS.showSpacedText,
   pdfjs.OPS.nextLineShowText, pdfjs.OPS.nextLineSetSpacingShowText,
 ]);
+const SIGNATURE_MAX_HEIGHT = 60;
+
+function currentMode() {
+  return form.elements.mode.value;
+}
+
+function showFields() {
+  const mode = currentMode();
+  sourceField.hidden = mode === 'ttd';
+  signatureField.hidden = mode === 'paraf';
+}
+form.addEventListener('change', event => {
+  if (event.target.name === 'mode') showFields();
+});
+showFields();
 
 function openPdf(bytes) {
   return pdfjs.getDocument({
@@ -55,17 +77,11 @@ async function renderCrop(page, bounds, scale, omitText = false) {
   return canvas;
 }
 
-async function nearbyMark({ page, name }) {
-  const [left, bottom, , top] = page.view;
-  const x = Math.max(left, name.x - 75);
-  const y = Math.min(top, name.top + 26);
-  const bounds = [x, Math.max(bottom, name.y - 25), name.x - 1, y];
-  if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) return null;
-  const scale = 3;
+// Render an area without its text and find the ink (non-white, non-transparent pixels) in it.
+async function inkIn(page, bounds, scale) {
   const canvas = await renderCrop(page, bounds, scale, true);
-  const context = canvas.getContext('2d');
   const { width, height } = canvas;
-  const { data } = context.getImageData(0, 0, width, height);
+  const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
   let firstX = width, firstY = height, lastX = -1, lastY = -1, count = 0;
   for (let row = 0; row < height; row++) {
     for (let col = 0; col < width; col++) {
@@ -78,6 +94,17 @@ async function nearbyMark({ page, name }) {
       count++;
     }
   }
+  return { canvas, width, height, firstX, firstY, lastX, lastY, count };
+}
+
+async function nearbyMark({ page, name }) {
+  const [left, bottom, , top] = page.view;
+  const x = Math.max(left, name.x - 75);
+  const y = Math.min(top, name.top + 26);
+  const bounds = [x, Math.max(bottom, name.y - 25), name.x - 1, y];
+  if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) return null;
+  const scale = 3;
+  const { canvas, width, height, firstX, firstY, lastX, lastY, count } = await inkIn(page, bounds, scale);
   if (count < 5) return null;
   const markWidth = lastX - firstX + 1;
   const markHeight = lastY - firstY + 1;
@@ -94,7 +121,22 @@ async function nearbyMark({ page, name }) {
   };
 }
 
-async function loadSource(file, role) {
+// The signature goes in the gap between the role line (e.g. "Direktur,") and the name,
+// starting at the name's left edge so it never overlaps the paraf area left of the name.
+function signatureBox({ page, name, labelLine }) {
+  const [, , right] = page.view;
+  const box = [name.x, name.top + 3, Math.min(right - 10, name.x + Math.max(name.width, 170)), labelLine.y - 3];
+  return box[2] - box[0] >= 30 && box[3] - box[1] >= 15 ? box : null;
+}
+
+async function signatureMark(hit) {
+  const box = signatureBox(hit);
+  if (!box) return { noRoom: true };
+  const { count } = await inkIn(hit.page, box, 2);
+  return { present: count >= 20 };
+}
+
+async function loadParaf(file, role) {
   const data = new Uint8Array(await file.arrayBuffer());
   if (/\.png$/i.test(file.name)) return { kind: 'png', data };
   if (/\.jpe?g$/i.test(file.name)) return { kind: 'jpg', data };
@@ -124,37 +166,150 @@ async function loadSource(file, role) {
   }
 }
 
-async function applyMark(bytes, hit, source) {
-  const pdf = await PDFDocument.load(bytes);
-  const page = pdf.getPage(hit.page.pageNumber - 1);
-  const { name } = hit;
-  const { dx, dy } = source;
-  let width, height, draw;
-  if (source.kind === 'pdf') {
-    ({ width, height } = source);
-    const embedded = await pdf.embedPage(source.doc.getPage(0), source.bounds);
-    draw = options => page.drawPage(embedded, options);
-  } else {
-    const image = await (source.kind === 'jpg' ? pdf.embedJpg(source.data) : pdf.embedPng(source.data));
-    height = source.height ?? 30;
-    width = source.width ?? height * image.width / image.height;
-    draw = options => page.drawImage(image, options);
+async function svgAsPng(data) {
+  const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const width = image.naturalWidth || 600, height = image.naturalHeight || 300;
+    const k = 1600 / Math.max(width, height);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * k);
+    canvas.height = Math.round(height * k);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    URL.revokeObjectURL(url);
   }
-  const x = name.x + (dx ?? -width - 2);
-  const y = name.top + (dy ?? 6 - height);
+}
+
+async function loadSignature(file) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  if (/\.svg$/i.test(file.name)) {
+    const vector = readSvg(new TextDecoder().decode(data));
+    if (vector) return { kind: 'svg', ...vector };
+    return { kind: 'png', data: await svgAsPng(data) };
+  }
+  if (/\.png$/i.test(file.name)) return { kind: 'png', data };
+  if (/\.jpe?g$/i.test(file.name)) return { kind: 'jpg', data };
+  if (!/\.pdf$/i.test(file.name)) throw new Error('Gunakan SVG, PDF, PNG, atau JPG sebagai sumber tanda tangan.');
+  const task = openPdf(data);
+  try {
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    if (pdf.numPages !== 1 || page.rotate || (await page.getTextContent()).items.some(item => item.str?.trim())) {
+      throw new Error('PDF tanda tangan harus satu halaman, tanpa teks, berisi satu tanda tangan saja.');
+    }
+    const [left, , , top] = page.view;
+    const scale = 2;
+    const ink = await inkIn(page, page.view, scale);
+    if (ink.count < 5) throw new Error('Tidak ada tanda tangan di PDF sumber.');
+    const bounds = {
+      left: left + ink.firstX / scale - 1, right: left + (ink.lastX + 1) / scale + 1,
+      top: top - ink.firstY / scale + 1, bottom: top - (ink.lastY + 1) / scale - 1,
+    };
+    return {
+      kind: 'pdf', doc: await PDFDocument.load(data), bounds,
+      width: bounds.right - bounds.left, height: bounds.top - bounds.bottom,
+    };
+  } finally {
+    await task.destroy();
+  }
+}
+
+function drawSvg(page, source, { x, y, width, height }) {
+  const s = width / source.box.width;
+  const X = px => x + (px - source.box.x) * s;
+  const Y = py => y + height - (py - source.box.y) * s;
+  const ops = [pushGraphicsState()];
+  for (const path of source.paths) {
+    ops.push(setFillingRgbColor(...path.color));
+    for (const seg of path.segs) {
+      if (seg[0] === 'M') ops.push(moveTo(X(seg[1]), Y(seg[2])));
+      else if (seg[0] === 'L') ops.push(lineTo(X(seg[1]), Y(seg[2])));
+      else if (seg[0] === 'C') ops.push(appendBezierCurve(X(seg[1]), Y(seg[2]), X(seg[3]), Y(seg[4]), X(seg[5]), Y(seg[6])));
+      else ops.push(closePath());
+    }
+    ops.push(path.evenOdd ? PDFOperator.of(PDFOperatorNames.FillEvenOdd) : fill());
+  }
+  ops.push(popGraphicsState());
+  page.pushOperators(...ops);
+}
+
+// Prepare a source for drawing on one output document: its natural size and a draw function.
+async function embed(pdf, page, source) {
+  if (source.kind === 'svg') {
+    return { width: source.width, height: source.height, draw: options => drawSvg(page, source, options) };
+  }
+  if (source.kind === 'pdf') {
+    const embedded = await pdf.embedPage(source.doc.getPage(0), source.bounds);
+    return { width: source.width, height: source.height, draw: options => page.drawPage(embedded, options) };
+  }
+  const image = await (source.kind === 'jpg' ? pdf.embedJpg(source.data) : pdf.embedPng(source.data));
+  return { width: image.width, height: image.height, draw: options => page.drawImage(image, options) };
+}
+
+async function placeParaf(pdf, page, hit, source) {
+  const { name } = hit;
+  const item = await embed(pdf, page, source);
+  let width, height;
+  if (source.kind === 'pdf') ({ width, height } = source);
+  else {
+    height = source.height ?? 30;
+    width = source.width ?? height * item.width / item.height;
+  }
+  const x = name.x + (source.dx ?? -width - 2);
+  const y = name.top + (source.dy ?? 6 - height);
   const [left, bottom, , top] = hit.page.view;
   if (x < left || y < bottom || y + height > top || x + width > name.x) {
     throw new Error('Ruang di sebelah kiri nama tidak cukup untuk paraf ini.');
   }
-  draw({ x, y, width, height });
+  item.draw({ x, y, width, height });
+  return [x, y, x + width, y + height];
+}
+
+async function placeSignature(pdf, page, hit, source) {
+  const box = signatureBox(hit);
+  if (!box) throw new Error('Ruang tanda tangan antara jabatan dan nama tidak cukup.');
+  const item = await embed(pdf, page, source);
+  const aspect = item.width / item.height;
+  const boxWidth = box[2] - box[0], boxHeight = box[3] - box[1];
+  let height = Math.min(boxHeight, SIGNATURE_MAX_HEIGHT);
+  let width = height * aspect;
+  if (width > boxWidth) {
+    width = boxWidth;
+    height = width / aspect;
+  }
+  const center = hit.name.x + hit.name.width / 2;
+  const x = Math.max(box[0], Math.min(center - width / 2, box[2] - width));
+  const y = box[1] + (boxHeight - height) / 2;
+  item.draw({ x, y, width, height });
+  return [x, y, x + width, y + height];
+}
+
+async function applyMarks(bytes, hit, jobs) {
+  const pdf = await PDFDocument.load(bytes);
+  const page = pdf.getPage(hit.page.pageNumber - 1);
+  const placed = [];
+  for (const job of jobs) {
+    placed.push(await (job.type === 'paraf' ? placeParaf : placeSignature)(pdf, page, hit, job.source));
+  }
   const output = await pdf.save();
+  const { name, labelLine } = hit;
+  const [left, bottom, right, top] = hit.page.view;
+  const area = [
+    Math.min(name.x, ...placed.map(r => r[0])), Math.min(name.y, ...placed.map(r => r[1])),
+    Math.max(name.x + name.width, ...placed.map(r => r[2])),
+    Math.max(name.top, ...placed.map(r => r[3]), jobs.some(job => job.type === 'ttd') ? labelLine.top : -Infinity),
+  ];
   const task = openPdf(output);
   try {
-    const rendered = (await task.promise);
-    const outputPage = await rendered.getPage(hit.page.pageNumber);
+    const outputPage = await (await task.promise).getPage(hit.page.pageNumber);
     const preview = await renderCrop(outputPage, [
-      Math.max(left, x - 16), Math.max(bottom, Math.min(y, name.y) - 15),
-      Math.min(outputPage.view[2], name.x + name.width + 28), Math.min(top, Math.max(y + height, name.top) + 20),
+      Math.max(left, area[0] - 16), Math.max(bottom, area[1] - 15),
+      Math.min(right, area[2] + 28), Math.min(top, area[3] + 20),
     ], 2);
     return { output, preview };
   } finally {
@@ -172,7 +327,7 @@ function addResult(file) {
   return { article, detail };
 }
 
-async function processFile(file, role, source) {
+async function processFile(file, role, mode, sources) {
   const { article, detail } = addResult(file);
   let task;
   try {
@@ -184,26 +339,37 @@ async function processFile(file, role, source) {
       return;
     }
     const hit = hits[0];
-    const mark = await nearbyMark(hit);
     const location = hit.label + ' · halaman ' + hit.page.pageNumber;
-    if (mark?.ambiguous) {
-      detail.textContent = '? — Ada grafis di dekat nama. ' + location;
-    } else if (mark) {
-      detail.textContent = 'PARAF — ' + location;
-    } else if (!source) {
-      detail.textContent = 'KOSONG — ' + location;
-    } else {
-      const { output, preview } = await applyMark(bytes, hit, source);
-      detail.textContent = 'PARAF DIBUBUHKAN — ' + location;
-      preview.setAttribute('aria-label', 'Pratinjau posisi paraf');
+    const notes = [];
+    const jobs = [];
+    if (mode === 'paraf') {
+      const mark = await nearbyMark(hit);
+      if (mark?.ambiguous) notes.push('Paraf ? (ada grafis di dekat nama)');
+      else if (mark) notes.push('PARAF');
+      else if (sources.paraf) jobs.push({ type: 'paraf', source: sources.paraf });
+      else notes.push('Paraf KOSONG');
+    }
+    if (mode === 'ttd') {
+      const signature = await signatureMark(hit);
+      if (signature.noRoom) notes.push('TTD ? (ruang tanda tangan tidak ditemukan)');
+      else if (signature.present) notes.push('TTD');
+      else if (sources.ttd) jobs.push({ type: 'ttd', source: sources.ttd });
+      else notes.push('TTD KOSONG');
+    }
+    if (jobs.length) {
+      const { output, preview } = await applyMarks(bytes, hit, jobs);
+      const applied = jobs.map(job => job.type === 'paraf' ? 'paraf' : 'ttd');
+      notes.push(applied.map(word => word.toUpperCase()).join(' + ') + ' DIBUBUHKAN');
+      preview.setAttribute('aria-label', 'Pratinjau posisi ' + applied.join(' dan '));
       preview.setAttribute('role', 'img');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([output], { type: 'application/pdf' }));
       downloadUrls.push(link.href);
-      link.download = file.name.replace(/\.pdf$/i, '') + ' - paraf.pdf';
+      link.download = file.name.replace(/\.pdf$/i, '') + ' - ' + applied.join(' ') + '.pdf';
       link.textContent = 'Unduh PDF';
       article.append(preview, link);
     }
+    detail.textContent = notes.join(' · ') + ' — ' + location;
   } catch (error) {
     detail.textContent = '? — ' + error.message;
   } finally {
@@ -211,24 +377,31 @@ async function processFile(file, role, source) {
   }
 }
 
+const sameFile = (a, b) => b && a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+
 form.addEventListener('submit', async event => {
   event.preventDefault();
   for (const url of downloadUrls.splice(0)) URL.revokeObjectURL(url);
   results.replaceChildren();
   const apply = event.submitter?.value === 'apply';
+  const mode = currentMode();
   const files = Array.from(letters.files);
-  const sourceFile = sourceInput.files[0];
+  const parafFile = mode === 'paraf' ? sourceInput.files[0] : null;
+  const signatureFile = mode === 'ttd' ? signatureInput.files[0] : null;
   const controls = Array.from(form.elements);
   controls.forEach(control => { control.disabled = true; });
   try {
     const role = new RegExp(roleInput.value, 'i');
-    if (apply && !sourceFile) throw new Error('Pilih sumber paraf terlebih dahulu.');
+    if (apply && mode === 'paraf' && !parafFile) throw new Error('Pilih sumber paraf terlebih dahulu.');
+    if (apply && mode === 'ttd' && !signatureFile) throw new Error('Pilih sumber tanda tangan terlebih dahulu.');
     status.textContent = 'Memproses…';
-    const source = apply ? await loadSource(sourceFile, role) : null;
+    const sources = {
+      paraf: apply && parafFile ? await loadParaf(parafFile, role) : null,
+      ttd: apply && signatureFile ? await loadSignature(signatureFile) : null,
+    };
     for (const file of files) {
-      if (apply && file.name === sourceFile.name && file.size === sourceFile.size &&
-          file.lastModified === sourceFile.lastModified) continue;
-      await processFile(file, role, source);
+      if (apply && (sameFile(file, parafFile) || sameFile(file, signatureFile))) continue;
+      await processFile(file, role, mode, sources);
     }
     status.textContent = results.childElementCount + ' surat diperiksa.';
   } catch (error) {
