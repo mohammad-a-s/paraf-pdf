@@ -27,3 +27,6 @@ label.choice { display: flex; align-items: baseline; gap: .5rem; font-weight: 50
 label.choice input { width: auto; }
 label.choice small { color: #435c57; }
 [hidden] { display: none !important; }
+.saved { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-top: -.4rem; }
+.saved p { margin: 0; flex: 1 1 16rem; color: #435c57; font-size: .92rem; }
+.saved button { padding: .4rem .7rem; font-size: .92rem; }
