@@ -23,10 +23,21 @@ export function findSigner(items, role) {
   // "Yang Membuat Pernyataan"), a gap of more than 20 pt for the signature, then the
   // name line in the same column. The role must match one of the label lines.
   const sameColumn = (a, b) => Math.abs(a.x - b.x) < 40;
+  // A line that continues text to its left on the same row (a justified paragraph,
+  // or a "Nama : ..." field) is not part of a signer block.
+  const startsRow = line => !merged.some(other => other !== line && Math.abs(other.y - line.y) < 2 &&
+    other.x < line.x && line.x - (other.x + other.width) < 40);
   const hits = [];
   merged.forEach((bottom, index) => {
     const name = merged.slice(index + 1).find(line => line.y < bottom.y - 1 && sameColumn(line, bottom));
-    if (!name || bottom.y - name.top <= 20) return;
+    if (!name || bottom.y - name.top <= 20 || !startsRow(name) || !startsRow(bottom)) return;
+    // A recipient line ("Yth. dr. ...", "Kepada ...") is not a signer's name.
+    if (/^(Yth\b|Kepada\b)/i.test(name.text)) return;
+    // The signature space must be empty: no text between the role and the name
+    // anywhere across the area where the signature goes.
+    const left = Math.min(name.x, bottom.x), right = name.x + Math.max(name.width, 170);
+    if (merged.some(line => line.y < bottom.y - 1 && line.top > name.top + 1 &&
+        line.x < right && line.x + line.width > left)) return;
     const block = [bottom];
     for (let j = index - 1; j >= 0; j--) {
       const line = merged[j];
@@ -34,7 +45,8 @@ export function findSigner(items, role) {
       if (line.y - block.at(-1).top >= 8) break;
       block.push(line);
     }
-    const label = block.find(line => role.test(line.text));
+    // The field may name the role (e.g. "Dekan") or the signer (e.g. "Ayodhia").
+    const label = block.find(line => role.test(line.text)) ?? (role.test(name.text) ? bottom : null);
     if (!label) return;
     const nip = merged.some(line => /^NIP\b/i.test(line.text) && line.y < name.y - 1 &&
       Math.abs(line.x - name.x) < 6 && name.y - line.top < 8);

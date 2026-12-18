@@ -31,9 +31,9 @@
         <input id="signature" type="file" accept=".svg,.pdf,.png,.jpg,.jpeg,image/svg+xml,application/pdf,image/png,image/jpeg">
         <small>SVG (tetap tajam), PDF satu halaman berisi tanda tangan saja, atau PNG/JPG berlatar transparan.</small>
       </label>
-      <label>Jabatan penandatangan <span>(regex)</span>
+      <label>Jabatan atau nama penandatangan <span>(regex)</span>
         <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required list="roles">
-        <small>Contoh: <code>Dekan</code>, <code>Yang Membuat Pernyataan</code>, <code>Yang Menyatakan</code>. Cocok dengan salah satu baris jabatan di atas ruang tanda tangan.</small>
+        <small>Jabatan atau nama penandatangan. Contoh: <code>Dekan</code>, <code>Yang Membuat Pernyataan</code>, atau sebagian nama seperti <code>Ayodhia</code>. Cocok dengan baris jabatan di atas ruang tanda tangan, atau dengan baris nama di bawahnya.</small>
         <datalist id="roles">
           <option value="^(Wakil\s+)?Direktur\b">
           <option value="^(Wakil\s+)?Dekan\b">
