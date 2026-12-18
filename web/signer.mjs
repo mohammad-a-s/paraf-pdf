@@ -22,7 +22,10 @@ export function findSigner(items, role) {
   // A signer block is a stack of label lines (e.g. "Dekan" / "Fakultas ..." or
   // "Yang Membuat Pernyataan"), a gap of more than 20 pt for the signature, then the
   // name line in the same column. The role must match one of the label lines.
-  const sameColumn = (a, b) => Math.abs(a.x - b.x) < 40;
+  // Signer blocks may be left-aligned, centred, or right-aligned.
+  const sameColumn = (a, b) => Math.abs(a.x - b.x) < 40 ||
+    Math.abs(a.x + a.width / 2 - (b.x + b.width / 2)) < 20 ||
+    Math.abs(a.x + a.width - (b.x + b.width)) < 20;
   // A line that continues text to its left on the same row (a justified paragraph,
   // or a "Nama : ..." field) is not part of a signer block.
   const startsRow = line => !merged.some(other => other !== line && Math.abs(other.y - line.y) < 2 &&

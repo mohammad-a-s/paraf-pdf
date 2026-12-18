@@ -10,7 +10,7 @@ The paraf and signatures are **not** in this repository. Keep them locally. `.gi
 
 [Open Paraf PDF](https://mohammad-a-s.github.io/paraf-pdf/)
 
-1. Under **Yang dibubuhkan**, choose **Paraf**, **Tanda tangan**, or **Paraf dan tanda tangan**.
+1. Under **Yang dibubuhkan**, choose **Paraf** or **Tanda tangan**. To add both, run the letter through twice.
 2. Select one or more PDF letters under **Surat PDF**.
 3. Use **Periksa surat** to see what each letter already has: `PARAF` or `Paraf KOSONG`, and `TTD` or `TTD KOSONG`.
 4. Select the source files and choose **Bubuhkan**. Only the empty parts are filled. Review the placement preview, then choose **Unduh PDF**.
@@ -24,7 +24,7 @@ Signer block (browser version): a stack of role lines, a gap of more than 20 pt,
 Placement:
 - The paraf goes left of the name line, as before.
 - The signature goes in the gap between the role line (e.g. `Direktur,`) and the name, starting at the name's left edge, centred on the name, at most 60 pt high. It never enters the paraf area, so the paraf check is not affected.
-- Output names end in ` - paraf.pdf`, ` - ttd.pdf`, or ` - paraf ttd.pdf`.
+- Output names end in ` - paraf.pdf` or ` - ttd.pdf`.
 
 The browser processes the selected files on your device and downloads new copies. Your originals stay intact. A placed signature is a picture of a signature, not a certified electronic signature. Only place a signature with the signer's permission.
 

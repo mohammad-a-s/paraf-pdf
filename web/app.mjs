@@ -342,14 +342,14 @@ async function processFile(file, role, mode, sources) {
     const location = hit.label + ' · halaman ' + hit.page.pageNumber;
     const notes = [];
     const jobs = [];
-    if (mode !== 'ttd') {
+    if (mode === 'paraf') {
       const mark = await nearbyMark(hit);
       if (mark?.ambiguous) notes.push('Paraf ? (ada grafis di dekat nama)');
       else if (mark) notes.push('PARAF');
       else if (sources.paraf) jobs.push({ type: 'paraf', source: sources.paraf });
       else notes.push('Paraf KOSONG');
     }
-    if (mode !== 'paraf') {
+    if (mode === 'ttd') {
       const signature = await signatureMark(hit);
       if (signature.noRoom) notes.push('TTD ? (ruang tanda tangan tidak ditemukan)');
       else if (signature.present) notes.push('TTD');
@@ -386,14 +386,14 @@ form.addEventListener('submit', async event => {
   const apply = event.submitter?.value === 'apply';
   const mode = currentMode();
   const files = Array.from(letters.files);
-  const parafFile = mode !== 'ttd' ? sourceInput.files[0] : null;
-  const signatureFile = mode !== 'paraf' ? signatureInput.files[0] : null;
+  const parafFile = mode === 'paraf' ? sourceInput.files[0] : null;
+  const signatureFile = mode === 'ttd' ? signatureInput.files[0] : null;
   const controls = Array.from(form.elements);
   controls.forEach(control => { control.disabled = true; });
   try {
     const role = new RegExp(roleInput.value, 'i');
-    if (apply && mode !== 'ttd' && !parafFile) throw new Error('Pilih sumber paraf terlebih dahulu.');
-    if (apply && mode !== 'paraf' && !signatureFile) throw new Error('Pilih sumber tanda tangan terlebih dahulu.');
+    if (apply && mode === 'paraf' && !parafFile) throw new Error('Pilih sumber paraf terlebih dahulu.');
+    if (apply && mode === 'ttd' && !signatureFile) throw new Error('Pilih sumber tanda tangan terlebih dahulu.');
     status.textContent = 'Memproses…';
     const sources = {
       paraf: apply && parafFile ? await loadParaf(parafFile, role) : null,
