@@ -15,6 +15,10 @@ The paraf and signatures are **not** in this repository. Keep them locally. `.gi
 3. Use **Periksa surat** to see what each letter already has: `PARAF` or `Paraf KOSONG`, and `TTD` or `TTD KOSONG`.
 4. Select the source files and choose **Bubuhkan**. Only the empty parts are filled. Review the placement preview, then choose **Unduh PDF**.
 
+The signer field follows the mode: **Paraf** uses `^(Wakil\s+)?Direktur\b`, **Tanda tangan** uses `Ayodhia`. A value you type yourself is kept when you switch.
+
+Default paraf and signature: pick a source file, then choose **Jadikan default**. The file is stored in this browser only (IndexedDB), never uploaded and never in this repository. Next time, **Bubuhkan** uses it when no source is picked. **Hapus default** removes it. Do this once on each browser and device you use. Clearing site data for the page also removes it.
+
 Sources:
 - **Paraf:** a standalone paraf PDF (under 120 × 120 pt, no text), a previously marked letter, or a PNG/JPG.
 - **Tanda tangan:** an SVG of filled outlines (kept as vector, stays sharp), a one-page PDF with one signature and no text (cropped to the ink), or a PNG/JPG with a transparent background. SVGs with strokes, arcs or other shapes are drawn as a picture instead.
