@@ -4,7 +4,7 @@ const dir = new URL('./', import.meta.url);
 const at = path => new URL(path, dir);
 await rm(at('dist/'), { recursive: true, force: true });
 await mkdir(at('dist/vendor/'), { recursive: true });
-const staticFiles = ['index.html', 'style.css', 'app.mjs', 'signer.mjs'];
+const staticFiles = ['index.html', 'style.css', 'app.mjs', 'signer.mjs', 'svg.mjs'];
 const pdfjsFiles = ['build/pdf.mjs', 'build/pdf.worker.mjs', 'standard_fonts', 'cmaps', 'wasm'];
 await Promise.all([
   ...staticFiles.map(file => cp(at(file), at('dist/' + file))),

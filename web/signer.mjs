@@ -29,7 +29,7 @@ export function findSigner(items, role) {
     }
     if (name === nip) continue;
     const label = merged.filter(line => line.y - name.top > 20 && Math.abs(line.x - nip.x) < 40).at(-1);
-    if (label && role.test(label.text)) hits.push({ name, label: label.text });
+    if (label && role.test(label.text)) hits.push({ name, label: label.text, labelLine: label });
   }
   return hits;
 }

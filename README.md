@@ -2,17 +2,29 @@
 
 Adds a paraf (initials) to PDF letters, to the left of the Direktur or Wakil Direktur name in the signature block. Built for RS/FK Universitas Airlangga letters (surat tugas, surat pengantar), where the signer block is a name line above an `NIP` line.
 
-The paraf itself is **not** in this repository. Keep `Paraf Yodi (vektor).pdf` (or a PNG/JPG of the paraf) locally. `.gitignore` blocks `*.pdf`, `*.png` and `*.jpg` so letters and the paraf cannot be committed by accident.
+The browser version can also place a full signature (tanda tangan) in the gap between the role line and the name.
+
+The paraf and signatures are **not** in this repository. Keep them locally. `.gitignore` blocks `*.pdf`, `*.png`, `*.jpg`, `*.jpeg` and `*.svg` so letters, paraf and signatures cannot be committed by accident.
 
 ## Use in your browser
 
 [Open Paraf PDF](https://mohammad-a-s.github.io/paraf-pdf/)
 
-1. Select one or more PDF letters under **Surat PDF**.
-2. Use **Periksa surat** to find letters that already have a paraf or need one.
-3. Select a paraf source and choose **Bubuhkan paraf**. Review the placement preview, then choose **Unduh PDF**.
+1. Under **Yang dibubuhkan**, choose **Paraf**, **Tanda tangan**, or **Paraf dan tanda tangan**.
+2. Select one or more PDF letters under **Surat PDF**.
+3. Use **Periksa surat** to see what each letter already has: `PARAF` or `Paraf KOSONG`, and `TTD` or `TTD KOSONG`.
+4. Select the source files and choose **Bubuhkan**. Only the empty parts are filled. Review the placement preview, then choose **Unduh PDF**.
 
-Choose a standalone paraf PDF, a previously marked letter, or a PNG/JPG. The browser processes the selected files on your device and downloads new copies. Your originals stay intact.
+Sources:
+- **Paraf:** a standalone paraf PDF (under 120 × 120 pt, no text), a previously marked letter, or a PNG/JPG.
+- **Tanda tangan:** an SVG of filled outlines (kept as vector, stays sharp), a one-page PDF with one signature and no text (cropped to the ink), or a PNG/JPG with a transparent background. SVGs with strokes, arcs or other shapes are drawn as a picture instead.
+
+Placement:
+- The paraf goes left of the name line, as before.
+- The signature goes in the gap between the role line (e.g. `Direktur,`) and the name, starting at the name's left edge, centred on the name, at most 60 pt high. It never enters the paraf area, so the paraf check is not affected.
+- Output names end in ` - paraf.pdf`, ` - ttd.pdf`, or ` - paraf ttd.pdf`.
+
+The browser processes the selected files on your device and downloads new copies. Your originals stay intact. A placed signature is a picture of a signature, not a certified electronic signature. Only place a signature with the signer's permission.
 
 ## Contents
 
