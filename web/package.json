@@ -1,10 +1,15 @@
 {
   "dependencies": {
+    "@pdf-lib/upng": "1.0.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438"
   },
   "private": true,
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test:offline": "node offline.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }
