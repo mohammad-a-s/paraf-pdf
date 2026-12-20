@@ -11,7 +11,7 @@ Melengkapi paraf pada surat PDF yang akan ditandatangani Direktur/Wakil Direktur
 
 1. **Tanyakan sumber paraf.** Jangan menebak. Minta Yodi menunjuk salah satu:
    - file arsip paraf vektor (PDF kecil berisi paraf saja, mis. `Paraf Yodi (vektor).pdf`; versi pertama disimpan di folder `~/Downloads/Tanda tangan`), atau
-   - PDF surat yang sudah diparaf (paraf vektor dari Preview/macOS tetap tajam), atau
+   - PDF surat yang sudah diparaf (hanya gambar potongan paraf yang disalin), atau
    - gambar paraf (PNG/JPG).
    Jika di folder ada PDF yang terdeteksi `PARAF` (langkah 2), sebut file itu sebagai calon sumber dan minta konfirmasi. Paraf tidak disimpan di dalam skill ini.
 2. **Inventaris folder.** Stage semua PDF dari folder (device_stage_files), simpan skrip di bawah ke `/home/claude/paraf.py`, lalu jalankan:
@@ -74,6 +74,8 @@ def signer_lines(page, role_re):
         block_top = r; j = len(col) - 1
         while j >= 0 and block_top.y0 - col[j][0].y1 < 8:
             block_top = col[j][0]; j -= 1
+        if block_top is r:
+            continue  # No separate name line above NIP.
         # label: nearest line above with big gap, roughly same column
         above = [(rr, tt) for rr, tt in L if rr.y1 < block_top.y0 - 20 and abs(rr.x0 - r.x0) < 40]
         if not above: continue
@@ -103,11 +105,14 @@ def find_signer(doc, role_re):
 
 def cmd_check(a):
     for f in a.files:
-        d = fitz.open(f); hits = find_signer(d, a.role)
-        if not hits: print(f"[?] {os.path.basename(f)}: signer block not found"); continue
-        for pn, r, lab in hits:
-            has = bool(marks_near(d[pn], r))
-            print(f"[{'PARAF' if has else 'KOSONG'}] {os.path.basename(f)}  p{pn+1}  label='{lab}'")
+        try:
+            d = fitz.open(f); hits = find_signer(d, a.role)
+            if not hits: print(f"[?] {os.path.basename(f)}: signer block not found"); continue
+            for pn, r, lab in hits:
+                has = bool(marks_near(d[pn], r))
+                print(f"[{'PARAF' if has else 'KOSONG'}] {os.path.basename(f)}  p{pn+1}  label='{lab}'")
+        except Exception as error:
+            print(f"[ERROR] {f}: {error}")
 
 def load_source(src, role_re):
     ext = os.path.splitext(src)[1].lower()
@@ -120,40 +125,88 @@ def load_source(src, role_re):
             u = fitz.Rect(m[0])
             for r in m[1:]: u |= r
             u = fitz.Rect(u.x0 - 1, u.y0 - 1, u.x1 + 1, u.y1 + 1)
-            # strip text from a copy so only the paraf strokes/images are carried over
-            c = fitz.open(); c.insert_pdf(d, from_page=pn, to_page=pn); p = c[0]
-            p.add_redact_annot(p.rect); p.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
-                graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE)
-            return ("pdf", c, u, (u.x0 - name.x0, u.y0 - name.y0))
+            # Embed only rendered pixels. Clipping an imported PDF retains unrelated resources.
+            if len(hits) != 1 or d[pn].rotation:
+                sys.exit("Ambiguous source letter. Use a standalone paraf.")
+            c = fitz.open()
+            c.insert_pdf(d, from_page=pn, to_page=pn)
+            p = c[0]
+            p.add_redact_annot(p.rect)
+            p.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
+                               graphics=fitz.PDF_REDACT_LINE_ART_NONE,
+                               text=fitz.PDF_REDACT_TEXT_REMOVE)
+            pixels = p.get_pixmap(clip=u, dpi=288, alpha=True)
+            return ("crop", pixels.tobytes("png"), u, (u.x0 - name.x0, u.y0 - name.y0))
     # paraf-only PDF (e.g. archived "Paraf Yodi (vektor).pdf"): small page, no text -> whole page is the paraf
     if not hits and len(d) == 1 and d[0].rect.width < 120 and d[0].rect.height < 120 and not d[0].get_text().strip():
         u = fitz.Rect(d[0].rect)
         return ("pdf", d, u, (-u.width + 1.0, -5.8))
     sys.exit("No paraf found next to the Direktur/Wakil Direktur name in the source PDF.")
 
+def unique(path):
+    base, ext = os.path.splitext(path); n = 2
+    while os.path.exists(path) or os.path.exists(os.path.splitext(path)[0] + ".preview.png"):
+        path = f"{base} ({n}){ext}"; n += 1
+    return path
+
+def sample(page, rect):
+    return page.get_pixmap(clip=rect, dpi=144, colorspace=fitz.csGRAY).samples
+
+
+def place(page, name, kind, source, clip, offset):
+    if page.rotation:
+        raise ValueError("Review rotated page manually")
+    if kind == "image":
+        image = fitz.Pixmap(source)
+        scale = min(30 / image.height, 68 / image.width)
+        width, height = image.width * scale, image.height * scale
+        x, y = name.x0 - width - 2, name.y0 - 6
+    else:
+        width, height = clip.width, clip.height
+        x, y = name.x0 + offset[0], name.y0 + offset[1]
+    dest = fitz.Rect(x, y, x + width, y + height)
+    if not page.rect.contains(dest) or dest.x1 > name.x0 + 1.1:
+        raise ValueError("Insufficient space for paraf")
+    before = sample(page, dest)
+    if kind == "pdf":
+        page.show_pdf_page(dest, source, 0, clip=clip)
+    elif kind == "crop":
+        page.insert_image(dest, stream=source)
+    else:
+        page.insert_image(dest, filename=source)
+    return dest, before
+
+
+def verified(page, name, dest, before):
+    after = sample(page, dest)
+    return bool(marks_near(page, name)) and sum(a - b > 40 for a, b in zip(before, after)) >= 5
+
+
 def cmd_apply(a):
     kind, src, clip, off = load_source(a.source, a.role)
     os.makedirs(a.out_dir, exist_ok=True)
     for f in a.files:
-        d = fitz.open(f); hits = find_signer(d, a.role)
-        if len(hits) != 1:
-            print(f"[SKIP] {os.path.basename(f)}: {len(hits)} signer blocks found"); continue
-        pn, name, lab = hits[0]; p = d[pn]
-        if marks_near(p, name):
-            print(f"[SKIP] {os.path.basename(f)}: already has a paraf"); continue
-        if kind == "pdf":
-            dest = fitz.Rect(name.x0 + off[0], name.y0 + off[1], name.x0 + off[0] + clip.width, name.y0 + off[1] + clip.height)
-            p.show_pdf_page(dest, src, 0, clip=clip)
-        else:
-            pm = fitz.Pixmap(src); h = 30.0; w = h * pm.width / pm.height
-            dest = fitz.Rect(name.x0 - w - 2, name.y0 - 6, name.x0 - 2, name.y0 - 6 + h)
-            p.insert_image(dest, filename=src, keep_proportion=True)
-        base = os.path.splitext(os.path.basename(f))[0]
-        out = os.path.join(a.out_dir, base + a.suffix + ".pdf")
-        d.save(out, garbage=3, deflate=True)
-        prev = fitz.open(out)[pn].get_pixmap(dpi=150, clip=fitz.Rect(20, dest.y0 - 50, p.rect.width - 20, dest.y1 + 40))
-        prev.save(os.path.join(a.out_dir, base + a.suffix + ".preview.png"))
-        print(f"[OK] {os.path.basename(out)}  p{pn+1}  label='{lab}'")
+        try:
+            d = fitz.open(f); hits = find_signer(d, a.role)
+            if len(hits) != 1:
+                print(f"[SKIP] {os.path.basename(f)}: {len(hits)} signer blocks found"); continue
+            pn, name, lab = hits[0]; p = d[pn]
+            if marks_near(p, name):
+                print(f"[SKIP] {os.path.basename(f)}: already has a paraf"); continue
+            dest, before = place(p, name, kind, src, clip, off)
+            base = os.path.splitext(os.path.basename(f))[0]
+            out = unique(os.path.join(a.out_dir, base + a.suffix + ".pdf"))
+            d.save(out, garbage=3, deflate=True)
+            chk = fitz.open(out)
+            if not verified(chk[pn], name, dest, before):
+                os.remove(out)
+                print(f"[FAILED] {f}: invisible or unclear mark")
+                continue
+            prev = chk[pn].get_pixmap(dpi=150, clip=fitz.Rect(20, dest.y0 - 50, p.rect.width - 20, dest.y1 + 40))
+            prev.save(os.path.splitext(out)[0] + ".preview.png")
+            print(f"[OK] {os.path.basename(out)}  p{pn+1}  label='{lab}'")
+        except Exception as error:
+            print(f"[ERROR] {f}: {error}")
 
 ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
 c = sp.add_parser("check"); c.add_argument("files", nargs="+"); c.add_argument("--role", default=ROLE_DEFAULT)

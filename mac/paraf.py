@@ -39,6 +39,8 @@ def signer_lines(page, role_re):
         block_top = r; j = len(col) - 1
         while j >= 0 and block_top.y0 - col[j][0].y1 < 8:
             block_top = col[j][0]; j -= 1
+        if block_top is r:
+            continue  # No separate name line above NIP.
         # label: nearest line above with big gap, roughly same column
         above = [(rr, tt) for rr, tt in L if rr.y1 < block_top.y0 - 20 and abs(rr.x0 - r.x0) < 40]
         if not above: continue
@@ -78,16 +80,62 @@ def load_source(src, role_re):
             u = fitz.Rect(m[0])
             for r in m[1:]: u |= r
             u = fitz.Rect(u.x0 - 1, u.y0 - 1, u.x1 + 1, u.y1 + 1)
-            # strip text from a copy so only the paraf strokes/images are carried over
-            c = fitz.open(); c.insert_pdf(d, from_page=pn, to_page=pn); p = c[0]
-            p.add_redact_annot(p.rect); p.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
-                graphics=fitz.PDF_REDACT_LINE_ART_NONE, text=fitz.PDF_REDACT_TEXT_REMOVE)
-            return ("pdf", c, u, (u.x0 - name.x0, u.y0 - name.y0))
+            # Embed only rendered pixels. Clipping an imported PDF retains unrelated resources.
+            if len(hits) != 1 or d[pn].rotation:
+                sys.exit("Ambiguous source letter. Use a standalone paraf.")
+            c = fitz.open()
+            c.insert_pdf(d, from_page=pn, to_page=pn)
+            p = c[0]
+            p.add_redact_annot(p.rect)
+            p.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE,
+                               graphics=fitz.PDF_REDACT_LINE_ART_NONE,
+                               text=fitz.PDF_REDACT_TEXT_REMOVE)
+            pixels = p.get_pixmap(clip=u, dpi=288, alpha=True)
+            return ("crop", pixels.tobytes("png"), u, (u.x0 - name.x0, u.y0 - name.y0))
     # paraf-only PDF (e.g. archived "Paraf Yodi (vektor).pdf"): small page, no text -> whole page is the paraf
     if not hits and len(d) == 1 and d[0].rect.width < 120 and d[0].rect.height < 120 and not d[0].get_text().strip():
         u = fitz.Rect(d[0].rect)
         return ("pdf", d, u, (-u.width + 1.0, -5.8))
     sys.exit("No paraf found next to the Direktur/Wakil Direktur name in the source PDF.")
+
+def unique(path):
+    base, ext = os.path.splitext(path); n = 2
+    while os.path.exists(path) or os.path.exists(os.path.splitext(path)[0] + ".preview.png"):
+        path = f"{base} ({n}){ext}"; n += 1
+    return path
+
+def sample(page, rect):
+    return page.get_pixmap(clip=rect, dpi=144, colorspace=fitz.csGRAY).samples
+
+
+def place(page, name, kind, source, clip, offset):
+    if page.rotation:
+        raise ValueError("Review rotated page manually")
+    if kind == "image":
+        image = fitz.Pixmap(source)
+        scale = min(30 / image.height, 68 / image.width)
+        width, height = image.width * scale, image.height * scale
+        x, y = name.x0 - width - 2, name.y0 - 6
+    else:
+        width, height = clip.width, clip.height
+        x, y = name.x0 + offset[0], name.y0 + offset[1]
+    dest = fitz.Rect(x, y, x + width, y + height)
+    if not page.rect.contains(dest) or dest.x1 > name.x0 + 1.1:
+        raise ValueError("Insufficient space for paraf")
+    before = sample(page, dest)
+    if kind == "pdf":
+        page.show_pdf_page(dest, source, 0, clip=clip)
+    elif kind == "crop":
+        page.insert_image(dest, stream=source)
+    else:
+        page.insert_image(dest, filename=source)
+    return dest, before
+
+
+def verified(page, name, dest, before):
+    after = sample(page, dest)
+    return bool(marks_near(page, name)) and sum(a - b > 40 for a, b in zip(before, after)) >= 5
+
 
 SOURCE_NAME = "Paraf Yodi (vektor).pdf"
 
@@ -97,12 +145,6 @@ def is_paraf_only(path):
         return len(d) == 1 and d[0].rect.width < 120 and not d[0].get_text().strip()
     except Exception:
         return False
-
-def unique(path):
-    base, ext = os.path.splitext(path); n = 2
-    while os.path.exists(path):
-        path = f"{base} ({n}){ext}"; n += 1
-    return path
 
 def main():
     ap = argparse.ArgumentParser()
@@ -122,14 +164,18 @@ def main():
         p = os.path.join(folder, f)
         if (src and os.path.abspath(p) == os.path.abspath(src)) or is_paraf_only(p):
             continue
-        d = fitz.open(p); hits = find_signer(d, a.role)
-        if len(hits) != 1:
-            print(f"  ?      {f}  (signer block not found: check by hand)"); continue
-        pn, name, _ = hits[0]
-        if marks_near(d[pn], name):
-            print(f"  PARAF  {f}")
-        else:
-            print(f"  KOSONG {f}"); todo.append(f)
+        try:
+            d = fitz.open(p); hits = find_signer(d, a.role)
+            if len(hits) != 1:
+                print(f"  ?      {f}  (signer block not found: check by hand)"); continue
+            pn, name, _ = hits[0]
+            if marks_near(d[pn], name):
+                print(f"  PARAF  {f}")
+            else:
+                print(f"  KOSONG {f}"); todo.append(f)
+        except Exception as error:
+            print(f"[ERROR] {f}: {error}")
+
     if a.check or not todo:
         print("\nNothing to do." if not todo else ""); return
 
@@ -138,24 +184,21 @@ def main():
     previews = []
     print()
     for f in todo:
-        p = os.path.join(folder, f); d = fitz.open(p)
-        pn, name, _ = find_signer(d, a.role)[0]; pg = d[pn]
-        if kind == "pdf":
-            dest = fitz.Rect(name.x0 + off[0], name.y0 + off[1], name.x0 + off[0] + clip.width, name.y0 + off[1] + clip.height)
-            pg.show_pdf_page(dest, s, 0, clip=clip)
-        else:
-            pm = fitz.Pixmap(s); h = 30.0; w = h * pm.width / pm.height
-            dest = fitz.Rect(name.x0 - w - 2, name.y0 - 6, name.x0 - 2, name.y0 - 6 + h)
-            pg.insert_image(dest, filename=s, keep_proportion=True)
-        out = unique(os.path.join(folder, os.path.splitext(f)[0] + " - paraf.pdf"))
-        pw = pg.rect.width
-        d.save(out, garbage=3, deflate=True); d.close()
-        chk = fitz.open(out)
-        if not marks_near(chk[pn], name):
-            print(f"  FAILED {f}"); os.remove(out); continue
-        previews.append((f, chk[pn].get_pixmap(dpi=110, clip=fitz.Rect(20, dest.y0 - 40, pw - 20, dest.y1 + 30))))
-        os.rename(p, unique(os.path.join(keep, f)))
-        print(f"  OK     {os.path.basename(out)}")
+        try:
+            p = os.path.join(folder, f); d = fitz.open(p)
+            pn, name, _ = find_signer(d, a.role)[0]; pg = d[pn]
+            dest, before = place(pg, name, kind, s, clip, off)
+            out = unique(os.path.join(folder, os.path.splitext(f)[0] + " - paraf.pdf"))
+            pw = pg.rect.width
+            d.save(out, garbage=3, deflate=True); d.close()
+            chk = fitz.open(out)
+            if not verified(chk[pn], name, dest, before):
+                print(f"  FAILED {f}"); os.remove(out); continue
+            previews.append((f, chk[pn].get_pixmap(dpi=110, clip=fitz.Rect(20, dest.y0 - 40, pw - 20, dest.y1 + 30))))
+            os.rename(p, unique(os.path.join(keep, f)))
+            print(f"  OK     {os.path.basename(out)}")
+        except Exception as error:
+            print(f"[ERROR] {f}: {error}")
 
     if previews:
         W = max(px.width for _, px in previews); H = sum(px.height + 24 for _, px in previews)
