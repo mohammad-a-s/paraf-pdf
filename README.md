@@ -87,8 +87,8 @@ Install it the same way you install any Claude skill. The skill's `SKILL.md` exp
 
 Paraf sources:
 - a paraf-only PDF (whole one-page PDF with no text is used as the paraf),
-- a letter that already has a paraf (its strokes and images are copied, text is removed),
-- a PNG/JPG (placed at 30 pt height, left of the name).
+- a letter that already has a paraf (only the rendered crop is copied after text removal),
+- a PNG/JPG (placed at up to 30 pt height, left of the name).
 
 ## Troubleshooting
 
@@ -122,3 +122,15 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 Open http://127.0.0.1:8000. The build puts the app and its PDF libraries, fonts and worker in `web/dist`.
 
 Pushes to `static-web` run the [GitHub Pages workflow](https://github.com/mohammad-a-s/paraf-pdf/blob/static-web/.github/workflows/pages.yml). It builds and publishes `web/dist` to the live site.
+
+## Placement safeguards and checks
+
+Use a standalone file for browser defaults. A previously marked letter can be used once. Recognized legacy letter defaults are removed when the app loads. Inspect the reported signer, page and preview before downloading. An annotation in the target area can block placement even if it is not a signature.
+
+The Python tools rasterize initials extracted from a letter at 288 dpi to avoid copying unrelated page resources. Wide images are scaled down to fit detection limits. An uncertain name line requires manual review. Check the batch log for individual file errors.
+
+Run the synthetic regression tests from the repository root with PyMuPDF installed.
+
+```sh
+python3 -m unittest discover tests
+```
