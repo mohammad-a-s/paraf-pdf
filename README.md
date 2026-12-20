@@ -111,7 +111,7 @@ python3 -m pip install --user pymupdf
 
 ## Build and deploy the browser version
 
-`web/` contains a static browser app. Build it with Node.js 22.13+ or 24+:
+The browser app lives in `web/` on the [`static-web` branch](https://github.com/mohammad-a-s/paraf-pdf/tree/static-web). Check out that branch, then build it with Node.js 22.13+ or 24+:
 
 ```bash
 npm --prefix web ci
@@ -121,4 +121,4 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
 
 Open http://127.0.0.1:8000. The build puts the app and its PDF libraries, fonts and worker in `web/dist`.
 
-Pushes to `static-web` run the [GitHub Pages workflow](.github/workflows/pages.yml). It builds and publishes `web/dist` to the live site.
+Pushes to `static-web` run the [GitHub Pages workflow](https://github.com/mohammad-a-s/paraf-pdf/blob/static-web/.github/workflows/pages.yml). It builds and publishes `web/dist` to the live site.
