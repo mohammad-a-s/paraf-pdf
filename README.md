@@ -1,25 +1,52 @@
 # paraf-pdf
 
-Adds a paraf (initials) to PDF letters, to the left of the Direktur or Wakil Direktur name in the signature block. Built for RS/FK Universitas Airlangga letters (surat tugas, surat pengantar), where the signer block is a name line above an `NIP` line.
+Adds a paraf (initials) to PDF letters, to the left of the signer's name in the signature block. Built for RS/FK Universitas Airlangga letters (surat tugas, surat pengantar).
 
-The paraf itself is **not** in this repository. Keep `Paraf Yodi (vektor).pdf` (or a PNG/JPG of the paraf) locally. `.gitignore` blocks `*.pdf`, `*.png` and `*.jpg` so letters and the paraf cannot be committed by accident.
+Three tools share this repository:
+- **Browser app** (live on GitHub Pages): paraf or full signature (tanda tangan). Finds signer blocks with or without a `NIP` line.
+- **Mac tool** and **Claude skill** (Python): paraf only. Need a `NIP` line under the name.
+
+The paraf and signatures are **not** in this repository. Keep them locally. `.gitignore` blocks `*.pdf`, `*.png`, `*.jpg`, `*.jpeg` and `*.svg` so letters, paraf and signatures cannot be committed by accident.
 
 ## Use in your browser
 
 [Open Paraf PDF](https://mohammad-a-s.github.io/paraf-pdf/)
 
-1. Select one or more PDF letters under **Surat PDF**.
-2. Use **Periksa surat** to find letters that already have a paraf or need one.
-3. Select a paraf source and choose **Bubuhkan paraf**. Review the placement preview, then choose **Unduh PDF**.
+1. Under **Yang dibubuhkan**, choose **Paraf** or **Tanda tangan**. To add both, run the letter through twice.
+2. Select one or more PDF letters under **Surat PDF**.
+3. Use **Periksa surat** to see what each letter already has: `PARAF` or `Paraf KOSONG`, and `TTD` or `TTD KOSONG`.
+4. Select the source files and choose **Bubuhkan**. Only the empty parts are filled. Review the placement preview, then choose **Unduh PDF**.
 
-Choose a standalone paraf PDF, a previously marked letter, or a PNG/JPG. The browser processes the selected files on your device and downloads new copies. Your originals stay intact.
+The signer field follows the mode: **Paraf** uses `^(Wakil\s+)?Direktur\b`, **Tanda tangan** uses `Ayodhia`. A value you type yourself is kept when you switch.
 
-The browser source and build instructions are on the [`static-web` branch](https://github.com/mohammad-a-s/paraf-pdf/tree/static-web#build-and-deploy-the-browser-version).
+Default paraf and signature: pick a source file, then choose **Jadikan default**. The file is stored in this browser only (IndexedDB), never uploaded and never in this repository. Next time, **Bubuhkan** uses it when no source is picked. A file you pick still takes precedence. **Hapus default** removes it.
+- Do this once on each browser and device you use.
+- Clearing site data for the page also removes it.
+- Anyone using that browser profile can apply the saved signature. Do not save a default on a shared computer.
+
+Sources:
+- **Paraf:** a standalone paraf PDF (under 120 × 120 pt, no text), a previously marked letter, or a PNG/JPG.
+- **Tanda tangan:** an SVG of filled outlines (kept as vector, stays sharp), a one-page PDF with one signature and no text (cropped to the ink), or a PNG/JPG with a transparent background. SVGs with strokes, arcs or other shapes are drawn as a picture instead.
+
+Signer block (browser version): a stack of role lines, a gap of more than 20 pt, then the name line in the same column. The **Jabatan atau nama penandatangan** regex must match one of the role lines or the name line, so `Dekan` finds "Dekan / Fakultas Kedokteran …", `Yang Membuat Pernyataan` finds a statement signed by the writer, and part of a name (e.g. `Ayodhia`) finds that person's block. The space between role and name must be free of text across the signature area, and lines that continue a paragraph or a "Nama : …" field, or recipient lines starting with "Yth." or "Kepada", are never treated as a signer block. A `NIP` line under the name is no longer required. When a letter has blocks with a NIP, only those count, so an address block such as "Kepada Yth. / Direktur RSUD …" is ignored.
+
+Placement:
+- The paraf goes left of the name line.
+- The signature goes in the gap between the role line (e.g. `Direktur,`) and the name, starting at the name's left edge, centred on the name, at most 60 pt high. It never enters the paraf area, so the paraf check is not affected.
+- Output names end in ` - paraf.pdf` or ` - ttd.pdf`.
+
+The browser processes the selected files on your device and downloads new copies. Your originals stay intact. A placed signature is a picture of a signature, not a certified electronic signature. Only place a signature with the signer's permission.
+
+How the browser differs from the Python tools:
+- A standalone, text-free, single-page paraf PDF keeps the mark in its original vector form. A paraf taken from another letter is rendered as a cropped PNG.
+- It reads text positions and a rendered sample near the name, so it can classify a mark differently from the Python tools.
+- It flags multiple matching blocks, rotated signer pages and ambiguous graphics for manual review.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
+| `web/` | Browser app. Source on the `static-web` branch, deployed to GitHub Pages. |
 | `skill/` | Claude skill (`SKILL.md` + `scripts/paraf.py`). Claude checks a folder, applies the paraf, verifies each result visually, and offers to delete the originals. |
 | `mac/` | Standalone tool for macOS. No Claude needed. |
 
@@ -51,7 +78,7 @@ Results per file: `PARAF` (already signed), `KOSONG` (will be parafed), `?` (no 
 
 Install it the same way you install any Claude skill. The skill's `SKILL.md` expects `paraf.py` at `/home/claude/paraf.py` inside Claude's sandbox; the copy in `mac/` is for running locally and is not used by the skill.
 
-## How detection works
+## How detection works (Mac tool and Claude skill)
 
 1. Find each `NIP ...` line.
 2. The name block is the lines directly above it, same left edge.
@@ -81,3 +108,17 @@ Python 3.9+ and [PyMuPDF](https://pymupdf.readthedocs.io/):
 ```bash
 python3 -m pip install --user pymupdf
 ```
+
+## Build and deploy the browser version
+
+The browser app lives in `web/` on the [`static-web` branch](https://github.com/mohammad-a-s/paraf-pdf/tree/static-web). Check out that branch, then build it with Node.js 22.13+ or 24+:
+
+```bash
+npm --prefix web ci
+npm --prefix web run build
+python3 -m http.server 8000 --bind 127.0.0.1 --directory web/dist
+```
+
+Open http://127.0.0.1:8000. The build puts the app and its PDF libraries, fonts and worker in `web/dist`.
+
+Pushes to `static-web` run the [GitHub Pages workflow](https://github.com/mohammad-a-s/paraf-pdf/blob/static-web/.github/workflows/pages.yml). It builds and publishes `web/dist` to the live site.
