@@ -74,7 +74,10 @@ for (const kind of ['paraf', 'ttd']) {
         const file = pickers[kind].files[0];
         if (!file) return;
         // Check the file is usable before keeping it.
-        if (kind === 'paraf') await loadParaf(file, new RegExp(DEFAULT_ROLE.paraf, 'i'));
+        if (kind === 'paraf') {
+          const mark = await loadParaf(file, new RegExp(roleInput.value, 'i'));
+          if (mark.canvas) throw new Error('Surat tidak dapat disimpan sebagai default. Pilih file paraf saja.');
+        }
         else await loadSignature(file);
         await saveSource(kind, file);
         savedFiles[kind] = file;
@@ -102,7 +105,21 @@ switchRole(currentMode());
 showFields();
 for (const kind of ['paraf', 'ttd']) {
   showSaved(kind);
-  loadSource(kind).then(file => {
+  loadSource(kind).then(async file => {
+    // Older versions allowed full letters as defaults. Preserve standalone files.
+    if (kind === 'paraf' && file && /\.pdf$/i.test(file.name)) {
+      try {
+        const mark = await loadParaf(file, new RegExp(DEFAULT_ROLE.paraf, 'i'));
+        if (mark.canvas) {
+          await forgetSource(kind);
+          status.textContent = 'Default surat dihapus. Pilih file paraf saja.';
+          return;
+        }
+      } catch {
+        status.textContent = 'Periksa ulang PDF paraf default.';
+        return;
+      }
+    }
     savedFiles[kind] = file;
     showSaved(kind);
   }, () => {});
@@ -126,7 +143,7 @@ async function signerBlocks(pdf, role) {
     const { items } = await page.getTextContent();
     hits.push(...findSigner(items, role).map(hit => ({ ...hit, page })));
   }
-  return hits;
+  return hits.some(hit => hit.nip) ? hits.filter(hit => hit.nip) : hits;
 }
 
 async function renderCrop(page, bounds, scale, omitText = false) {
@@ -141,7 +158,7 @@ async function renderCrop(page, bounds, scale, omitText = false) {
     canvasContext, viewport,
     transform: [1, 0, 0, 1, -x1, -y2],
     background: omitText ? 'rgba(0, 0, 0, 0)' : '#fff',
-    annotationMode: pdfjs.AnnotationMode.DISABLE,
+    annotationMode: pdfjs.AnnotationMode.ENABLE,
     operationsFilter: omitText ? (index, operators) => !textOps.has(operators.fnArray[index]) : undefined,
   }).promise;
   return canvas;
@@ -167,12 +184,18 @@ async function inkIn(page, bounds, scale) {
   return { canvas, width, height, firstX, firstY, lastX, lastY, count };
 }
 
+async function annotated(page, [left, bottom, right, top]) {
+  return (await page.getAnnotations()).some(({ rect }) =>
+    rect && rect[0] < right && rect[2] > left && rect[1] < top && rect[3] > bottom);
+}
+
 async function nearbyMark({ page, name }) {
   const [left, bottom, , top] = page.view;
   const x = Math.max(left, name.x - 75);
   const y = Math.min(top, name.top + 26);
   const bounds = [x, Math.max(bottom, name.y - 25), name.x - 1, y];
   if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) return null;
+  if (await annotated(page, bounds)) return { ambiguous: true };
   const scale = 3;
   const { canvas, width, height, firstX, firstY, lastX, lastY, count } = await inkIn(page, bounds, scale);
   if (count < 5) return null;
@@ -202,6 +225,7 @@ function signatureBox({ page, name, labelLine }) {
 async function signatureMark(hit) {
   const box = signatureBox(hit);
   if (!box) return { noRoom: true };
+  if (await annotated(hit.page, box)) return { present: true };
   const { count } = await inkIn(hit.page, box, 2);
   return { present: count >= 20 };
 }
@@ -377,6 +401,13 @@ async function applyMarks(bytes, hit, jobs) {
   const task = openPdf(output);
   try {
     const outputPage = await (await task.promise).getPage(hit.page.pageNumber);
+    for (const job of jobs) {
+      const updated = { ...hit, page: outputPage };
+      const verified = job.type === 'paraf'
+        ? await nearbyMark(updated)
+        : (await signatureMark(updated)).present;
+      if (!verified || verified.ambiguous) throw new Error('Tanda tidak terlihat jelas. Periksa ukuran dan warna sumber.');
+    }
     const preview = await renderCrop(outputPage, [
       Math.max(left, area[0] - 16), Math.max(bottom, area[1] - 15),
       Math.min(right, area[2] + 28), Math.min(top, area[3] + 20),
@@ -409,7 +440,7 @@ async function processFile(file, role, mode, sources) {
       return;
     }
     const hit = hits[0];
-    const location = hit.label + ' · halaman ' + hit.page.pageNumber;
+    const location = hit.label + ' · ' + hit.name.text + ' · halaman ' + hit.page.pageNumber;
     const notes = [];
     const jobs = [];
     if (mode === 'paraf') {

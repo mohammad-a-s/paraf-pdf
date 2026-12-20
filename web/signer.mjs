@@ -35,7 +35,8 @@ export function findSigner(items, role) {
     const name = merged.slice(index + 1).find(line => line.y < bottom.y - 1 && sameColumn(line, bottom));
     if (!name || bottom.y - name.top <= 20 || !startsRow(name) || !startsRow(bottom)) return;
     // A recipient line ("Yth. dr. ...", "Kepada ...") is not a signer's name.
-    if (/^(Yth\b|Kepada\b)/i.test(name.text)) return;
+    const recipient = /^(?:Yth\b|Kepada\b|Dengan hormat\b|di tempat\b)/i;
+    if (recipient.test(name.text) || recipient.test(bottom.text)) return;
     // The signature space must be empty: no text between the role and the name
     // anywhere across the area where the signature goes.
     const left = Math.min(name.x, bottom.x), right = name.x + Math.max(name.width, 170);
@@ -48,6 +49,7 @@ export function findSigner(items, role) {
       if (line.y - block.at(-1).top >= 8) break;
       block.push(line);
     }
+    if (block.some(line => recipient.test(line.text))) return;
     // The field may name the role (e.g. "Dekan") or the signer (e.g. "Ayodhia").
     const label = block.find(line => role.test(line.text)) ?? (role.test(name.text) ? bottom : null);
     if (!label) return;
@@ -55,7 +57,7 @@ export function findSigner(items, role) {
       Math.abs(line.x - name.x) < 6 && name.y - line.top < 8);
     hits.push({ name, label: label.text, labelLine: bottom, nip });
   });
-  // Letters with NIP lines: keep only blocks with a NIP under the name, as before.
+  // Rank candidates only after collecting all pages.
   // This ignores address blocks such as "Kepada Yth. / Direktur RSUD ..." above the body.
-  return hits.some(hit => hit.nip) ? hits.filter(hit => hit.nip) : hits;
+  return hits;
 }
