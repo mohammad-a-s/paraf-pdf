@@ -135,3 +135,13 @@ Run the synthetic regression tests from the repository root with Node and PyMuPD
 node --test tests/signer.test.mjs
 python3 -m unittest discover tests
 ```
+
+## iPhone and offline use
+
+Open the site in Safari, choose Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Launch from the icon while online. Wait for **Siap digunakan offline** before disconnecting. Choose files downloaded to the device. Set your optional defaults inside the installed app because Safari storage is separate.
+
+The service worker caches only versioned application assets under the project path. Letters, results and previews stay out of the offline cache. Optional defaults remain in IndexedDB. Storage may be cleared by the device. If offline support becomes unavailable, reconnect and reopen the app to repair the cache. Keep separate copies of your sources.
+
+When **Versi baru tersedia** appears, save all results, close every Paraf PDF window and reopen the app. Updates wait for open sessions to end.
+
+After building, run `npm --prefix web run test:offline` with Google Chrome installed. The test serves the build on loopback and uses synthetic documents. On an iPhone, repeat a cold launch in airplane mode, apply a mark, save to Files and verify the resulting PDF.

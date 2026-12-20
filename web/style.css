@@ -30,3 +30,7 @@ label.choice small { color: #435c57; }
 .saved { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-top: -.4rem; }
 .saved p { margin: 0; flex: 1 1 16rem; color: #435c57; font-size: .92rem; }
 .saved button { padding: .4rem .7rem; font-size: .92rem; }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#offline, #update { font-size: .9rem; font-weight: 600; }
+#offline[data-ready] { color: #12654d; }
+#update { color: #804300; }
