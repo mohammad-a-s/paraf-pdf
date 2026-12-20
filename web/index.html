@@ -13,7 +13,7 @@
     <header>
       <h1>Paraf PDF</h1>
       <p>Periksa dan bubuhkan paraf dan tanda tangan di blok penandatangan surat.</p>
-      <p class="privacy">PDF, paraf, dan tanda tangan diproses di browser Anda. Tidak ada file yang dikirim.</p>
+      <p class="privacy">PDF, paraf, dan tanda tangan diproses di browser Anda. Tidak ada file yang dikirim. Paraf dan tanda tangan default disimpan hanya di browser ini.</p>
     </header>
     <form>
       <fieldset>
@@ -26,10 +26,20 @@
         <input id="source" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
         <small>PDF paraf, surat yang sudah diparaf, atau gambar PNG/JPG.</small>
       </label>
+      <div class="saved" data-kind="paraf">
+        <p></p>
+        <button type="button" data-action="save" hidden>Jadikan default</button>
+        <button type="button" data-action="forget" hidden>Hapus default</button>
+      </div>
       <label id="signature-field" hidden>Sumber tanda tangan <span>(opsional untuk pemeriksaan)</span>
         <input id="signature" type="file" accept=".svg,.pdf,.png,.jpg,.jpeg,image/svg+xml,application/pdf,image/png,image/jpeg">
         <small>SVG (tetap tajam), PDF satu halaman berisi tanda tangan saja, atau PNG/JPG berlatar transparan.</small>
       </label>
+      <div class="saved" data-kind="ttd" hidden>
+        <p></p>
+        <button type="button" data-action="save" hidden>Jadikan default</button>
+        <button type="button" data-action="forget" hidden>Hapus default</button>
+      </div>
       <label>Jabatan atau nama penandatangan <span>(regex)</span>
         <input id="role" type="text" value="^(Wakil\s+)?Direktur\b" required list="roles">
         <small>Jabatan atau nama penandatangan. Contoh: <code>Dekan</code>, <code>Yang Membuat Pernyataan</code>, atau sebagian nama seperti <code>Ayodhia</code>. Cocok dengan baris jabatan di atas ruang tanda tangan, atau dengan baris nama di bawahnya.</small>
@@ -38,6 +48,7 @@
           <option value="^(Wakil\s+)?Dekan\b">
           <option value="Yang Membuat Pernyataan|Yang Menyatakan">
           <option value="^Ketua\b">
+          <option value="Ayodhia">
         </datalist>
       </label>
       <div class="actions">

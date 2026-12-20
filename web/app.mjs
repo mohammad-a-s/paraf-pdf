@@ -5,6 +5,7 @@ import {
 } from './vendor/pdf-lib.mjs';
 import { findSigner } from './signer.mjs';
 import { readSvg } from './svg.mjs';
+import { forgetSource, loadSource, saveSource } from './defaults.mjs';
 
 const asset = path => new URL('./vendor/' + path, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.mjs');
@@ -24,6 +25,14 @@ const textOps = new Set([
 ]);
 const SIGNATURE_MAX_HEIGHT = 60;
 
+const DEFAULT_ROLE = { paraf: String.raw`^(Wakil\s+)?Direktur\b`, ttd: 'Ayodhia' };
+const savedBoxes = {
+  paraf: document.querySelector('.saved[data-kind="paraf"]'),
+  ttd: document.querySelector('.saved[data-kind="ttd"]'),
+};
+const pickers = { paraf: sourceInput, ttd: signatureInput };
+const savedFiles = { paraf: null, ttd: null };
+
 function currentMode() {
   return form.elements.mode.value;
 }
@@ -32,11 +41,72 @@ function showFields() {
   const mode = currentMode();
   sourceField.hidden = mode === 'ttd';
   signatureField.hidden = mode === 'paraf';
+  savedBoxes.paraf.hidden = mode !== 'paraf';
+  savedBoxes.ttd.hidden = mode !== 'ttd';
 }
+
+// Switch the signer field to the new mode's default, unless the user typed something else.
+function switchRole(mode) {
+  const other = mode === 'paraf' ? 'ttd' : 'paraf';
+  const value = roleInput.value.trim();
+  if (!value || value === DEFAULT_ROLE[other]) roleInput.value = DEFAULT_ROLE[mode];
+}
+
+function showSaved(kind) {
+  const box = savedBoxes[kind];
+  const saved = savedFiles[kind];
+  const picked = pickers[kind].files[0];
+  const what = kind === 'paraf' ? 'Paraf' : 'Tanda tangan';
+  box.querySelector('p').textContent = saved
+    ? `${what} default: ${saved.name}${picked ? ' (file yang dipilih di atas dipakai lebih dulu)' : ''}`
+    : `Belum ada ${what.toLowerCase()} default di browser ini.`;
+  box.querySelector('[data-action="save"]').hidden = !picked;
+  box.querySelector('[data-action="forget"]').hidden = !saved;
+}
+
+for (const kind of ['paraf', 'ttd']) {
+  pickers[kind].addEventListener('change', () => showSaved(kind));
+  savedBoxes[kind].addEventListener('click', async event => {
+    const action = event.target.dataset?.action;
+    if (!action) return;
+    try {
+      if (action === 'save') {
+        const file = pickers[kind].files[0];
+        if (!file) return;
+        // Check the file is usable before keeping it.
+        if (kind === 'paraf') await loadParaf(file, new RegExp(DEFAULT_ROLE.paraf, 'i'));
+        else await loadSignature(file);
+        await saveSource(kind, file);
+        savedFiles[kind] = file;
+        pickers[kind].value = '';
+        status.textContent = 'Default disimpan di browser ini.';
+      } else {
+        await forgetSource(kind);
+        savedFiles[kind] = null;
+        status.textContent = 'Default dihapus dari browser ini.';
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    }
+    showSaved(kind);
+  });
+}
+
 form.addEventListener('change', event => {
-  if (event.target.name === 'mode') showFields();
+  if (event.target.name === 'mode') {
+    switchRole(currentMode());
+    showFields();
+  }
 });
+switchRole(currentMode());
 showFields();
+for (const kind of ['paraf', 'ttd']) {
+  showSaved(kind);
+  loadSource(kind).then(file => {
+    savedFiles[kind] = file;
+    showSaved(kind);
+  }, () => {});
+}
 
 function openPdf(bytes) {
   return pdfjs.getDocument({
@@ -386,8 +456,8 @@ form.addEventListener('submit', async event => {
   const apply = event.submitter?.value === 'apply';
   const mode = currentMode();
   const files = Array.from(letters.files);
-  const parafFile = mode === 'paraf' ? sourceInput.files[0] : null;
-  const signatureFile = mode === 'ttd' ? signatureInput.files[0] : null;
+  const parafFile = mode === 'paraf' ? sourceInput.files[0] ?? savedFiles.paraf : null;
+  const signatureFile = mode === 'ttd' ? signatureInput.files[0] ?? savedFiles.ttd : null;
   const controls = Array.from(form.elements);
   controls.forEach(control => { control.disabled = true; });
   try {
